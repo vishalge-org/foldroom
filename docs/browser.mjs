@@ -10,6 +10,9 @@ let pending = false, renderId = 0, renderTask, activeViewport;
 const worker = pdfjs.PDFWorker.create({});
 const sourceOptions = bytes => ({worker, data: bytes.slice(), isEvalSupported:false, useWasm:false, disableFontFace:false});
 const current = () => pages[index];
+function changed(){
+  return !!base && (pages.length!==base.numPages || pages.some((p,i)=>p.source!==i || p.rotation || p.items.length || p.corrections.size));
+}
 const status = message => { el("status").textContent = message; };
 const fit = (value, min, max) => Math.min(max, Math.max(min, value));
 const safeName = name => name.replace(/\.pdf$/i,"").replace(/[<>:"/\\|?*]/g,"-") + "-edited.pdf";
@@ -24,8 +27,9 @@ const labels = () => {
   el("mode").textContent = review ? "Edited preview" : "Working view";
   el("review").hidden = !review;
   el("preview").hidden = !!review;
+  el("preview").disabled = pending || !changed();
   el("tools").hidden = !!review;
-  for (const id of ["textTool","image","rotate","preview"]) el(id).disabled = pending || !count;
+  for (const id of ["textTool","image","rotate"]) el(id).disabled = pending || !count;
   el("image").parentNode.classList.toggle("disabled", el("image").disabled);
   el("remove").disabled = pending || count < 2;
   for (const id of ["prev","earlier"]) el(id).disabled = pending || index <= 0;
@@ -86,24 +90,51 @@ async function locateWords(page, view, plan) {
   const targets=[];
   for(const run of plan.runs){
     const items=byText.get(run.line);
-    if(!items || (runCounts.get(run.line)??0)===0 || items.length!==runCounts.get(run.line))continue;
-    const item=items.shift();
-    runCounts.set(run.line,runCounts.get(run.line)-1);
-    if(content.styles[item.fontName]?.vertical || !item.width)continue;
+    let item, direct=false;
+    if(items?.length && items.length===runCounts.get(run.line)){
+      item=items.shift();
+      runCounts.set(run.line,runCounts.get(run.line)-1);
+    }else if(run.position && runCounts.get(run.line)===1){
+      // PDF.js can join adjacent runs into one item. Only use the run's
+      // own drawing coordinates when a unique visible item corroborates it.
+      const fragment=run.line.trim();
+      if(fragment.length<3)continue;
+      const expression=new RegExp("(?<![A-Za-z0-9_])"+fragment.replace(/[.*+?^\${}()|[\]\\]/g,"\\$&")+"(?![A-Za-z0-9_])");
+      const matching=content.items.filter(candidate=>candidate.str && expression.test(candidate.str));
+      if(matching.length!==1)continue;
+      item=matching[0];
+      direct=true;
+    }
+    if(!item||content.styles[item.fontName]?.vertical || !item.width)continue;
     const {advance}=await geometry(run), total=advance(0,run.line.length);
     if(!total)continue;
-    const [a,b,c,d,e,f]=pdfjs.Util.transform(view.transform,item.transform);
+    const [a,b,c,d,e,f]=pdfjs.Util.transform(view.transform,direct ? run.position.matrix : item.transform);
     const axis=Math.hypot(a,b), glyph=Math.hypot(c,d);
     if(!axis||!glyph)continue;
+    if(direct){
+      const origin=pdfjs.Util.transform(view.transform,item.transform);
+      const distance=Math.abs((e-origin[4])*b/axis-(f-origin[5])*a/axis);
+      if(distance>Math.max(3,Math.hypot(origin[2],origin[3])*.35))continue;
+    }
     const style=content.styles[item.fontName]||{};
     const ascent=style.ascent??.8, descent=style.descent??-.2;
+    const {position}=run;
     for(const match of run.line.matchAll(/(?<![A-Za-z0-9_])[A-Za-z]{1,80}(?![A-Za-z0-9_])/g)){
       const old=match[0], at=match.index, key=[run.stream,run.start,at].join(":");
-      const start=(advance(0,at)-(at ? (run.gaps.get(at)||0) : 0))/total*item.width*view.scale;
-      const length=advance(at,at+old.length)/total*item.width*view.scale;
+      const offset=advance(0,at)-(run.gaps.get(0)||0)-(at ? (run.gaps.get(at)||0) : 0);
+      const wordAdvance=advance(at,at+old.length);
+      const wordStart=direct ? (offset*position.size/1000+at*position.tracking+
+        (run.spec.size===1?(run.line.slice(0,at).match(/ /g)||[]).length*position.wordGap:0))*position.scale
+        : (advance(0,at)-(at?(run.gaps.get(at)||0):0))/total*item.width*view.scale;
+      const length=direct ? (wordAdvance*position.size/1000+(old.length-1)*position.tracking)*position.scale
+        : wordAdvance/total*item.width*view.scale;
       const corners=[];
-      for(const distance of [start,start+length])for(const ratio of [ascent,descent])
-        corners.push([e+a*distance/axis+c*ratio,f+b*distance/axis+d*ratio]);
+      for(const distance of [wordStart,wordStart+length])for(const ratio of [ascent,descent]){
+        if(direct){
+          const vertical=ratio*position.size+position.rise;
+          corners.push([e+a*distance+c*vertical,f+b*distance+d*vertical]);
+        }else corners.push([e+a*distance/axis+c*ratio,f+b*distance/axis+d*ratio]);
+      }
       const xs=corners.map(point=>point[0]),ys=corners.map(point=>point[1]);
       const x=Math.max(0,Math.min(...xs)), y=Math.max(0,Math.min(...ys));
       const w=Math.min(view.width,Math.max(...xs))-x,h=Math.min(view.height,Math.max(...ys))-y;
@@ -125,7 +156,8 @@ el("wordForm").onsubmit=event=>{
     else current().corrections.set(target.key,{...target,newWord});
     leaveWord();
     paintWords();
-    status(newWord===target.old ? "Correction removed." : target.old+" â†’ "+newWord+" queued. Preview to see the correction in the PDF.");
+    if(!changed()){status("Correction removed. There are no changes to save.");return;}
+    await openPreview();
   })();
 };
 function clearDraft() {
@@ -176,6 +208,7 @@ function paintMarks() {
         current().items = current().items.filter(other => other !== item);
         if (item.url) URL.revokeObjectURL(item.url);
         paintMarks();
+        labels();
       };
       row.append(name,button);
       el("items").append(row);
@@ -230,7 +263,7 @@ const open = run(async (bytes,name) => {
   let document, copy;
   try {
     document = await task.promise;
-    if (!document.numPages || document.numPages > 2000) throw new Error("Choose a document with 1â€“500 pages.");
+    if (!document.numPages || document.numPages > 2000) throw new Error("Choose a document with 1 to 2,000 pages.");
     copy = await PDFDocument.load(bytes,{updateMetadata:false});
   } catch (error) {
     await task.destroy();
@@ -246,6 +279,7 @@ const open = run(async (bytes,name) => {
   base = document;
   filename = name;
   el("filename").textContent = filename;
+  el("outname").value = safeName(filename);
   pages = Array.from({length:base.numPages}, (_,source) => ({source,rotation:0,items:[],corrections:new Map()}));
   index = 0;
   status("Original file stays unchanged. Edits may invalidate digital signatures.");
@@ -285,7 +319,7 @@ const changeOrder = run(async difference => {
 el("earlier").onclick = () => changeOrder(-1);
 el("later").onclick = () => changeOrder(1);
 el("rotate").onclick = run(async () => {
-  if (current().items.length) return status("Remove this pageâ€™s additions before rotating it.");
+  if (current().items.length) return status("Remove this page’s additions before rotating it.");
   clearDraft();
   current().rotation = (current().rotation+90)%360;
   await draw();
@@ -414,18 +448,40 @@ async function editedBytes() {
   }
   return document.save({updateFieldAppearances:false});
 }
-el("preview").onclick = run(async () => {
+function downloadName() {
+  const value=el("outname").value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,"-").replace(/\.+$/,"");
+  return value ? (value.toLowerCase().endsWith(".pdf") ? value : value+".pdf") : safeName(filename);
+}
+el("outname").oninput=()=>{if(review)el("save").download=downloadName();};
+async function openPreview() {
   if (draft) throw Error("Place or cancel the current addition before previewing.");
-  status("Preparing edited copyâ€¦");
+  if (!changed()) throw Error("Make a change before previewing a copy.");
+  status("Preparing edited copy…");
   const data = await editedBytes();
-  reviewTask = pdfjs.getDocument(sourceOptions(data));
-  review = await reviewTask.promise;
+  const task = pdfjs.getDocument(sourceOptions(data));
+  const result = await task.promise;
+  reviewTask = task;
+  review = result;
+  try { await draw(); }
+  catch (error) { await clearReview(); await draw(); throw error; }
+  const items=[];
+  for(const [position,page] of pages.entries()){
+    for(const {old,newWord} of page.corrections.values())items.push(`Page ${position+1}: ${old} → ${newWord}`);
+    if(page.items.length)items.push(`Page ${position+1}: ${page.items.length} addition(s)`);
+  }
+  if(pages.length!==base.numPages)items.push(`${base.numPages-pages.length} page(s) removed`);
+  if(pages.some((p,i)=>p.source!==i))items.push("Page order changed");
+  if(pages.some(p=>p.rotation))items.push("Page rotation changed");
+  el("reviewChanges").replaceChildren(...items.map(text=>{
+    const item=document.createElement("li");item.textContent=text;return item;
+  }));
   download = URL.createObjectURL(new Blob([data],{type:"application/pdf"}));
   el("save").href = download;
-  el("save").download = safeName(filename);
-  await draw();
-  status("This preview is the file you will download.");
-});
+  el("save").download = downloadName();
+  status("This preview is the file you will download. Your original PDF stays unchanged.");
+  el("save").focus();
+}
+el("preview").onclick = run(openPreview);
 el("back").onclick = run(async () => {
   await clearReview();
   await draw();

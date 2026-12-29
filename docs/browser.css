@@ -6,3 +6,5 @@ main{display:grid;grid-template-columns:135px minmax(260px,1fr) 292px;height:cal
 #words{position:absolute;inset:0;pointer-events:none}button.word{position:absolute;pointer-events:auto;padding:0;border:none;border-bottom:1px dotted #7856b7;border-radius:0;background:transparent}button.word:hover,button.word[aria-pressed=true]{background:#a184e950;outline:1px solid #7856b7}#wordHint{font-size:12px;color:var(--dim);margin:4px 0 8px}
 
 #jump{width:64px;padding:3px;font-size:12px}#jumpLabel{white-space:nowrap}
+
+#reviewChanges{padding-left:18px;max-height:150px;overflow:auto;font-size:13px;color:var(--dim)}

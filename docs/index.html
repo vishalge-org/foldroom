@@ -12,13 +12,13 @@
 <footer><button id="prev" type="button" aria-label="Previous page">←</button><span id="pageLabel">No PDF open</span><label id="jumpLabel" hidden>Jump to <input id="jump" aria-label="Jump to page number" type="number" min="1" step="1"></label><button id="next" type="button" aria-label="Next page">→</button></footer></section>
 <aside class="inspector"><h2>Inspector</h2><div id="tools">
 <section><h3>Organize page</h3><div class="pair"><button id="earlier">Move earlier</button><button id="later">Move later</button><button id="rotate">Rotate 90°</button><button id="remove">Delete page</button></div></section>
-<section><h3>Correct existing text</h3><p id="wordHint">Open a PDF to find editable words.</p><form id="wordForm" hidden><label>Replacement word<input id="replacementWord" type="text" pattern="[A-Za-z]{1,80}" maxlength="80" required></label><div class="pair"><button type="submit" id="correctWord">Apply correction</button><button type="button" id="cancelWord">Cancel</button></div></form></section>
+<section><h3>Correct existing text</h3><p id="wordHint">Open a PDF to find editable words.</p><form id="wordForm" hidden><label>Replacement word<input id="replacementWord" type="text" pattern="[A-Za-z]{1,80}" maxlength="80" required></label><div class="pair"><button type="submit" id="correctWord">Apply &amp; preview</button><button type="button" id="cancelWord">Cancel</button></div></form></section>
 <section><h3>Add to page</h3><div class="pair"><button id="textTool">Add text</button><label class="picker">Add image<input id="image" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>
 <div id="editor" hidden><label id="textLabel">Text<input id="text" type="text" maxlength="180"></label><div class="pair"><label>Left (%)<input id="left" type="number" min="0" max="100" step="0.1"></label><label>Top (%)<input id="top" type="number" min="0" max="100" step="0.1"></label></div><label><span id="sizeLabel"></span><input id="size" type="number" step="0.1"></label><div class="pair"><button id="place">Place</button><button id="cancel">Cancel</button></div></div>
 <ul id="items" aria-label="Page additions"></ul></section>
 </div><p id="status" role="status"></p>
 <button id="preview" class="primary">Preview edits</button>
-<div id="review" hidden><button id="back">Back to editing</button><a id="save" class="primary">Save PDF copy</a></div>
+<div id="review" hidden><h3>Changes in this copy</h3><ul id="reviewChanges"></ul><label>Save copy as<input id="outname" type="text" maxlength="180" autocomplete="off"></label><a id="save" class="primary">Save PDF copy</a><button id="back">Back to editing</button></div>
 <a class="desktop" href="https://github.com/vishalge-org/foldroom/releases/latest/download/Foldroom.zip">Desktop edition and advanced tools</a>
 </aside></main></body></html>
 

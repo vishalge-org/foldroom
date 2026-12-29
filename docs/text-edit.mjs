@@ -174,6 +174,18 @@ function buildRun(tokens,i,stream,spec,spacing) {
   if(line)return {stream,start:tokens[start].start,end:op.end,line,font:spec.base,spec,glyphs,gaps,spacing};
 }
 
+const identity = [1,0,0,1,0,0];
+function product(a,b) {
+  return [a[0]*b[0]+a[2]*b[1], a[1]*b[0]+a[3]*b[1],
+    a[0]*b[2]+a[2]*b[3], a[1]*b[2]+a[3]*b[3],
+    a[0]*b[4]+a[2]*b[5]+a[4], a[1]*b[4]+a[3]*b[5]+a[5]];
+}
+function operandsAt(tokens,i,count){
+  if(i<count)return null;
+  const values=tokens.slice(i-count,i).map(t=>t.value===undefined ? Number(t.part) : NaN);
+  return values.every(Number.isFinite) ? values : null;
+}
+
 export function editableRuns(page) {
   try {
     const streams=getStreams(page).map(stream=>stream instanceof PDFRawStream
@@ -182,20 +194,53 @@ export function editableRuns(page) {
     if(page.node.Resources()?.has(name("Properties")))return [];
     const cache=new Map();
     const spacing=streams.some(tokens=>tokens.some(t=>t.part==="Tc"||t.part==='"'));
+    let state={ctm:identity,tracking:0,wordGap:0,scale:1,rise:0,mode:0};
+    const stack=[];
+    let font, size, tm, lineMatrix, shown=false;
     return streams.flatMap((tokens,stream)=>{
       const runs=[];
-      let font;
       for(let i=0;i<tokens.length;i++){
         const op=tokens[i];
         if(op.value!==undefined)continue;
-        if(["BT","ET","gs","q","Q"].includes(op.part))font=undefined;
-        else if(op.part==="Tf"){
+        if(op.part==="q"){stack.push({...state});font=undefined;}
+        else if(op.part==="Q"){state=stack.pop()||state;font=undefined;}
+        else if(op.part==="cm"){
+          const matrix=operandsAt(tokens,i,6);
+          if(matrix)state.ctm=product(state.ctm,matrix);
+        }else if(op.part==="BT"){font=undefined;tm=lineMatrix=identity;shown=false;}
+        else if(op.part==="ET"){font=undefined;tm=lineMatrix=undefined;}
+        else if(op.part==="gs"){font=undefined;tm=undefined;}
+        else if(op.part==="Tm"){
+          tm=lineMatrix=operandsAt(tokens,i,6);
+          shown=false;
+        }else if(op.part==="Td"||op.part==="TD"){
+          const offset=operandsAt(tokens,i,2);
+          tm=lineMatrix=offset&&lineMatrix ? product(lineMatrix,[1,0,0,1,...offset]) : undefined;
+          shown=false;
+        }else if(op.part==="T*"){tm=lineMatrix=undefined;}
+        else if(op.part==="Tc"||op.part==="Tw"||op.part==="Tz"||op.part==="Ts"||op.part==="Tr"){
+          const [value]=operandsAt(tokens,i,1)||[];
+          if(value!==undefined){
+            if(op.part==="Tc")state.tracking=value;
+            if(op.part==="Tw")state.wordGap=value;
+            if(op.part==="Tz")state.scale=value/100;
+            if(op.part==="Ts")state.rise=value;
+            if(op.part==="Tr")state.mode=value;
+          }
+        }else if(op.part==="Tf"){
           const key=tokens[i-2]?.part||"";
           if(!cache.has(key))cache.set(key,fontSpec(page,key));
           font=cache.get(key);
-        }else if(font && (op.part==="Tj"||op.part==="TJ")){
-          const run=buildRun(tokens,i,stream,font,spacing);
-          if(run)runs.push(run);
+          [size]=operandsAt(tokens,i,1)||[];
+        }else if(op.part==="Tj"||op.part==="TJ"||op.part==="'"||op.part==='"'){
+          const run=font && [0,1,2].includes(state.mode) && buildRun(tokens,i,stream,font,spacing);
+          if(run){
+            if(tm && !shown && size>0 && state.scale>0){
+              run.position={matrix:product(state.ctm,tm),size,tracking:state.tracking,wordGap:state.wordGap,scale:state.scale,rise:state.rise};
+            }
+            runs.push(run);
+          }
+          shown=true;
         }
       }
       return runs;
