@@ -1,9 +1,11 @@
 import * as pdfjs from "./vendor/pdf.mjs";
+import {editableRuns, metrics, applyCorrections} from "./text-edit.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.mjs", import.meta.url).href;
 const {PDFDocument, StandardFonts, degrees, rgb} = globalThis.PDFLib;
 const el = id => document.getElementById(id);
 const maximum = 50 * 1024 * 1024;
-let source, base, baseTask, reviewTask, pages = [], filename, index = 0, draft, review, download;
+let source, parsed, base, baseTask, reviewTask, pages = [], filename, index = 0, draft, review, download;
+let selectedWord, wordTargets=[];
 let pending = false, renderId = 0, renderTask, activeViewport;
 const worker = pdfjs.PDFWorker.create({});
 const sourceOptions = bytes => ({worker, data: bytes.slice(), isEvalSupported:false, useWasm:false, disableFontFace:false});
@@ -33,11 +35,103 @@ const labels = () => {
     return button;
   }));
 };
+function leaveWord() {
+  selectedWord = undefined;
+  el("wordForm").hidden = true;
+}
+function paintWords() {
+  const layer = el("words");
+  layer.replaceChildren();
+  if (!activeViewport || !current() || review || draft) return;
+  for (const target of wordTargets) {
+    const button = document.createElement("button");
+    const correction = current().corrections.get(target.key);
+    const visible = correction?.newWord || target.old;
+    button.className = "word";
+    button.dataset.word = visible;
+    button.setAttribute("aria-label","Correct "+visible);
+    button.setAttribute("aria-pressed",String(selectedWord?.key===target.key));
+    button.style.left = 100*target.x/activeViewport.width+"%";
+    button.style.top = 100*target.y/activeViewport.height+"%";
+    button.style.width = 100*target.w/activeViewport.width+"%";
+    button.style.height = 100*target.h/activeViewport.height+"%";
+    button.onclick = event => {
+      event.stopPropagation();
+      if (pending) return;
+      selectedWord=target;
+      el("replacementWord").value=visible;
+      el("wordForm").hidden=false;
+      paintWords();
+      el("replacementWord").select();
+    };
+    layer.append(button);
+  }
+}
+async function locateWords(page, view, plan) {
+  plan.runs ??= editableRuns(parsed.getPage(plan.source));
+  if(!plan.runs.length)return [];
+  const content=await page.getTextContent({disableNormalization:true});
+  const byText=new Map();
+  for(const item of content.items){
+    if(typeof item.str!=="string")continue;
+    if(!byText.has(item.str))byText.set(item.str,[]);
+    byText.get(item.str).push(item);
+  }
+  const runCounts=new Map();
+  for(const run of plan.runs)runCounts.set(run.line,(runCounts.get(run.line)||0)+1);
+  const targets=[];
+  for(const run of plan.runs){
+    const items=byText.get(run.line);
+    if(!items || (runCounts.get(run.line)??0)===0 || items.length!==runCounts.get(run.line))continue;
+    const item=items.shift();
+    runCounts.set(run.line,runCounts.get(run.line)-1);
+    if(content.styles[item.fontName]?.vertical || !item.width)continue;
+    const font=await metrics(run.font), total=font.widthOfTextAtSize(run.line,1);
+    if(!total)continue;
+    const [a,b,c,d,e,f]=pdfjs.Util.transform(view.transform,item.transform);
+    const axis=Math.hypot(a,b), glyph=Math.hypot(c,d);
+    if(!axis||!glyph)continue;
+    const style=content.styles[item.fontName]||{};
+    const ascent=style.ascent??.8, descent=style.descent??-.2;
+    for(const match of run.line.matchAll(/(?<![A-Za-z0-9_])[A-Za-z]{1,80}(?![A-Za-z0-9_])/g)){
+      const old=match[0], at=match.index, key=[run.stream,run.start,at].join(":");
+      const start=font.widthOfTextAtSize(run.line.slice(0,at),1)/total*item.width*view.scale;
+      const length=font.widthOfTextAtSize(old,1)/total*item.width*view.scale;
+      const corners=[];
+      for(const distance of [start,start+length])for(const ratio of [ascent,descent])
+        corners.push([e+a*distance/axis+c*ratio,f+b*distance/axis+d*ratio]);
+      const xs=corners.map(point=>point[0]),ys=corners.map(point=>point[1]);
+      const x=Math.max(0,Math.min(...xs)), y=Math.max(0,Math.min(...ys));
+      const w=Math.min(view.width,Math.max(...xs))-x,h=Math.min(view.height,Math.max(...ys))-y;
+      if(w>0&&h>0)targets.push({old,at,key,run,x,y,w,h});
+    }
+  }
+  return targets;
+}
+el("cancelWord").onclick=()=>{leaveWord();paintWords();};
+el("wordForm").onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+    const target=selectedWord;
+    if(!target)return;
+    const newWord=el("replacementWord").value.trim();
+    if(!/^[A-Za-z]{1,80}$/.test(newWord))throw Error("Enter one word using English letters.");
+    const font=await metrics(target.run.font);
+    if(font.widthOfTextAtSize(newWord,1)>font.widthOfTextAtSize(target.old,1)+.000001)
+      throw Error("This word is too wide for the original space at the same font size.");
+    if(newWord===target.old)current().corrections.delete(target.key);
+    else current().corrections.set(target.key,{...target,newWord});
+    leaveWord();
+    paintWords();
+    status(newWord===target.old ? "Correction removed." : target.old+" → "+newWord+" queued. Preview to see the correction in the PDF.");
+  })();
+};
 function clearDraft() {
   if (draft?.url) URL.revokeObjectURL(draft.url);
   draft = undefined;
   el("editor").hidden = true;
   el("paper").classList.remove("positioning");
+  paintWords();
 }
 function clearReview() {
   if (download) URL.revokeObjectURL(download);
@@ -88,6 +182,8 @@ function paintMarks() {
 }
 async function draw() {
   labels();
+  leaveWord();
+  el("words").replaceChildren();
   if (!current()) return;
   const id = ++renderId;
   const previous = renderTask;
@@ -109,7 +205,12 @@ async function draw() {
   canvas.style.width = Math.round(view.width) + "px";
   renderTask = page.render({canvasContext:canvas.getContext("2d"), viewport});
   try { await renderTask.promise; } catch (error) { if (error.name !== "RenderingCancelledException") throw error; }
-  if (id === renderId) paintMarks();
+  if (id === renderId) {
+    wordTargets=review ? [] : await locateWords(page,view,current());
+    el("wordHint").textContent=wordTargets.length ? "Click an underlined word to correct it." : "No supported text runs on this page.";
+    paintMarks();
+    paintWords();
+  }
 }
 function run(method) {
   return async (...args) => {
@@ -124,11 +225,11 @@ function run(method) {
 const open = run(async (bytes,name) => {
   if (!bytes.length || bytes.length > maximum) throw new Error("Choose a PDF up to 50 MiB.");
   const task = pdfjs.getDocument(sourceOptions(bytes));
-  let document;
+  let document, copy;
   try {
     document = await task.promise;
     if (!document.numPages || document.numPages > 500) throw new Error("Choose a document with 1–500 pages.");
-    await PDFDocument.load(bytes,{updateMetadata:false});
+    copy = await PDFDocument.load(bytes,{updateMetadata:false});
   } catch (error) {
     await task.destroy();
     throw new Error(error.name === "PasswordException" ? "Password-protected PDFs are unsupported." : "Could not open PDF: " + error.message);
@@ -139,10 +240,11 @@ const open = run(async (bytes,name) => {
   await baseTask?.destroy();
   baseTask = task;
   source = bytes;
+  parsed = copy;
   base = document;
   filename = name;
   el("filename").textContent = filename;
-  pages = Array.from({length:base.numPages}, (_,source) => ({source,rotation:0,items:[]}));
+  pages = Array.from({length:base.numPages}, (_,source) => ({source,rotation:0,items:[],corrections:new Map()}));
   index = 0;
   status("Original file stays unchanged. Edits may invalidate digital signatures.");
   await draw();
@@ -189,6 +291,7 @@ el("remove").onclick = run(async () => {
   status("Page removed from this copy.");
 });
 function begin(item) {
+  leaveWord();
   clearDraft();
   draft = item;
   el("editor").hidden = false;
@@ -202,6 +305,7 @@ function begin(item) {
   el("size").value = item.size;
   el("paper").classList.add("positioning");
   paintMarks();
+  paintWords();
 }
 el("textTool").onclick = () => {
   begin({kind:"text",text:"",x:.1,y:.2,size:18});
@@ -281,6 +385,7 @@ async function editedBytes() {
   let font;
   for (const plan of pages) {
     const page = originals[plan.source];
+    if (plan.corrections.size) await applyCorrections(page,plan.corrections);
     if (plan.rotation) page.setRotation(degrees((page.getRotation().angle+plan.rotation)%360));
     for (const item of plan.items) {
       const view = item.view;
