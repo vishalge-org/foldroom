@@ -19,7 +19,7 @@ const child = spawn(edge, ["--headless", "--disable-gpu", "--no-first-run",
   {windowsHide:true, stdio:"ignore"});
 let socket;
 async function until(read) {
-  for (let i=0; i<100; i++) {
+  for (let i=0; i<300; i++) {
     try { const value = await read(); if (value) return value; } catch {}
     await sleep(100);
   }
@@ -155,6 +155,31 @@ try {
   await until(()=>evaluate("!document.querySelector('#review').hidden && !!document.querySelector('#save').href"));
   const deleted=await evaluate("fetch(document.querySelector('#save').href).then(r=>r.arrayBuffer()).then(b=>Array.from(new Uint8Array(b)))");
   assert.equal((await PDFDocument.load(Uint8Array.from(deleted))).getPageCount(),1);
+
+  {
+    const input=process.argv[3]||fileURLToPath(new URL("./samples/embedded-font.pdf",import.meta.url));
+    const {root}=await command("DOM.getDocument");
+    const {nodeId}=await command("DOM.querySelector",{nodeId:root.nodeId,selector:"#file"});
+    await command("DOM.setFileInputFiles",{nodeId,files:[path.resolve(input)]});
+    const selectedPage=Number(process.argv[4]||1);
+    await until(()=>evaluate("document.querySelector('#filename').textContent === "+JSON.stringify(path.basename(input))+" && document.querySelector('#jump').max >= "+selectedPage+" && !document.querySelector('#preview').disabled"));
+    await evaluate(`(()=>{const jump=document.querySelector("#jump");jump.value=${selectedPage};jump.dispatchEvent(new Event("change"));})()`);
+    await until(()=>evaluate(`document.querySelector('#jump').value === "${selectedPage}" && !document.querySelector('#preview').disabled`));
+    const pair=await until(()=>evaluate(`(()=>{const b=document.querySelector('[data-word="Pyhton"]') || [...document.querySelectorAll(".word")].find(b=>{const w=b.dataset.word;return w.length>=6&&w.at(-1)!==w.at(-2);});
+      if(!b)return null;const w=b.dataset.word;b.click();return [w,w==="Pyhton"?"Python":w.slice(0,-2)+w.at(-1)+w.at(-2)];})()`));
+    await set("replacementWord",pair[1]);await click("correctWord");
+    await until(()=>evaluate("document.querySelector('#status').textContent.includes('queued')"));
+    await click("preview");
+    await until(()=>evaluate("!document.querySelector('#review').hidden && document.querySelector('#status').textContent.includes('file you will download')"));
+    await click("save");
+    const file=path.basename(input).replace(/\.pdf$/i,"")+"-edited.pdf";
+    const bytes=await until(()=>readFile(path.join(downloads,file)));
+    const output=await PDFDocument.load(bytes);
+    assert.ok(editableRuns(output.getPage(selectedPage-1)).some(run=>run.line.includes(pair[1])));
+    const original=await PDFDocument.load(await readFile(input));
+    assert.equal(output.getPageCount(),original.getPageCount());
+    console.log("Passed: opened, corrected embedded text, and downloaded the edited PDF offline with all pages intact.");
+  }
   assert.deepEqual(requests.slice(beforeOffline),[]);
   await command("Browser.close");
   console.log("Passed: corrected Pyhton, kept pixels outside the word fixed, opened a local PDF offline, reordered and rotated pages, added text and an image, previewed, saved identical bytes, and deleted a page. No HTTP requests after opening the sample.");

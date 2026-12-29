@@ -1,5 +1,5 @@
 import * as pdfjs from "./vendor/pdf.mjs";
-import {editableRuns, metrics, applyCorrections} from "./text-edit.mjs";
+import {editableRuns, geometry, correctionParts, applyCorrections} from "./text-edit.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.mjs", import.meta.url).href;
 const {PDFDocument, StandardFonts, degrees, rgb} = globalThis.PDFLib;
 const el = id => document.getElementById(id);
@@ -17,6 +17,10 @@ const labels = () => {
   const count = pages.length;
   el("count").textContent = count ? `${count} page${count === 1 ? "" : "s"}` : "";
   el("pageLabel").textContent = count ? `Page ${index+1} of ${count}` : "No PDF open";
+  el("jumpLabel").hidden = count < 2;
+  el("jump").max = count;
+  el("jump").value = count ? index+1 : "";
+  el("jump").disabled = pending;
   el("mode").textContent = review ? "Edited preview" : "Working view";
   el("review").hidden = !review;
   el("preview").hidden = !!review;
@@ -86,7 +90,7 @@ async function locateWords(page, view, plan) {
     const item=items.shift();
     runCounts.set(run.line,runCounts.get(run.line)-1);
     if(content.styles[item.fontName]?.vertical || !item.width)continue;
-    const font=await metrics(run.font), total=font.widthOfTextAtSize(run.line,1);
+    const {advance}=await geometry(run), total=advance(0,run.line.length);
     if(!total)continue;
     const [a,b,c,d,e,f]=pdfjs.Util.transform(view.transform,item.transform);
     const axis=Math.hypot(a,b), glyph=Math.hypot(c,d);
@@ -95,8 +99,8 @@ async function locateWords(page, view, plan) {
     const ascent=style.ascent??.8, descent=style.descent??-.2;
     for(const match of run.line.matchAll(/(?<![A-Za-z0-9_])[A-Za-z]{1,80}(?![A-Za-z0-9_])/g)){
       const old=match[0], at=match.index, key=[run.stream,run.start,at].join(":");
-      const start=font.widthOfTextAtSize(run.line.slice(0,at),1)/total*item.width*view.scale;
-      const length=font.widthOfTextAtSize(old,1)/total*item.width*view.scale;
+      const start=(advance(0,at)-(at ? (run.gaps.get(at)||0) : 0))/total*item.width*view.scale;
+      const length=advance(at,at+old.length)/total*item.width*view.scale;
       const corners=[];
       for(const distance of [start,start+length])for(const ratio of [ascent,descent])
         corners.push([e+a*distance/axis+c*ratio,f+b*distance/axis+d*ratio]);
@@ -116,14 +120,12 @@ el("wordForm").onsubmit=event=>{
     if(!target)return;
     const newWord=el("replacementWord").value.trim();
     if(!/^[A-Za-z]{1,80}$/.test(newWord))throw Error("Enter one word using English letters.");
-    const font=await metrics(target.run.font);
-    if(font.widthOfTextAtSize(newWord,1)>font.widthOfTextAtSize(target.old,1)+.000001)
-      throw Error("This word is too wide for the original space at the same font size.");
+    await correctionParts(target.run,target.at,target.old,newWord);
     if(newWord===target.old)current().corrections.delete(target.key);
     else current().corrections.set(target.key,{...target,newWord});
     leaveWord();
     paintWords();
-    status(newWord===target.old ? "Correction removed." : target.old+" → "+newWord+" queued. Preview to see the correction in the PDF.");
+    status(newWord===target.old ? "Correction removed." : target.old+" â†’ "+newWord+" queued. Preview to see the correction in the PDF.");
   })();
 };
 function clearDraft() {
@@ -228,7 +230,7 @@ const open = run(async (bytes,name) => {
   let document, copy;
   try {
     document = await task.promise;
-    if (!document.numPages || document.numPages > 500) throw new Error("Choose a document with 1–500 pages.");
+    if (!document.numPages || document.numPages > 2000) throw new Error("Choose a document with 1â€“500 pages.");
     copy = await PDFDocument.load(bytes,{updateMetadata:false});
   } catch (error) {
     await task.destroy();
@@ -267,6 +269,12 @@ el("sample").onclick = async () => {
 const navigate = run(async i => { clearDraft(); index = fit(i,0,pages.length-1); await draw(); });
 el("prev").onclick = () => navigate(index-1);
 el("next").onclick = () => navigate(index+1);
+el("jump").addEventListener("change",()=>{
+  const number=Number(el("jump").value);
+  if(Number.isInteger(number)&&number>=1&&number<=pages.length)navigate(number-1);
+  else { el("jump").value=index+1;status("Enter a page number between 1 and "+pages.length+"."); }
+});
+el("jump").addEventListener("keydown",event=>{if(event.key==="Enter")el("jump").blur();});
 const changeOrder = run(async difference => {
   clearDraft();
   const target = index + difference;
@@ -277,7 +285,7 @@ const changeOrder = run(async difference => {
 el("earlier").onclick = () => changeOrder(-1);
 el("later").onclick = () => changeOrder(1);
 el("rotate").onclick = run(async () => {
-  if (current().items.length) return status("Remove this page’s additions before rotating it.");
+  if (current().items.length) return status("Remove this pageâ€™s additions before rotating it.");
   clearDraft();
   current().rotation = (current().rotation+90)%360;
   await draw();
@@ -408,7 +416,7 @@ async function editedBytes() {
 }
 el("preview").onclick = run(async () => {
   if (draft) throw Error("Place or cancel the current addition before previewing.");
-  status("Preparing edited copy…");
+  status("Preparing edited copyâ€¦");
   const data = await editedBytes();
   reviewTask = pdfjs.getDocument(sourceOptions(data));
   review = await reviewTask.promise;
