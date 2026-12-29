@@ -9,3 +9,4 @@ __pycache__/
 !samples/*.pdf
 *.zip
 .env
+!docs/sample.pdf

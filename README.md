@@ -96,3 +96,7 @@ Editing a digitally signed PDF can invalidate its signature. The tool warns befo
 `DEPLOY.md` describes the Foldroom workbench, local installation, supported workflows, and current limits.
 
 More documentation: [AI maintainer handoff](README-AI.md) and [interview guide](README-INTERVIEW.md).
+
+## Open in your browser
+
+[Launch Foldroom online](https://vishalge-org.github.io/foldroom/). Open a PDF, organize its pages or add text and images, then preview and download the edited copy. The website processes documents in the browser without sending them to a server. See [the browser edition guide](README-BROWSER.md) for supported features and the offline-edit test. The Windows desktop edition still provides the advanced tools described above.
