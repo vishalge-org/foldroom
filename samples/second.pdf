@@ -1,0 +1,167 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/Outlines 8 0 R
+/AcroForm <<
+/Fields [ 10 0 R ]
+/DA (\057F1 12 Tf 0 g)
+/DR <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/NeedAppearances false
+>>
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 5 0 R
+/Annots [ 9 0 R 10 0 R ]
+>>
+endobj
+5 0 obj
+<<
+/Length 33
+>>
+stream
+BT /F1 32 Tf 72 700 Td (B1) Tj ET
+endstream
+endobj
+6 0 obj
+<<
+/D [ 4 0 R /Fit ]
+/S /GoTo
+>>
+endobj
+7 0 obj
+<<
+/A 6 0 R
+/Title (Bookmark B1)
+/Parent 8 0 R
+/Count 0
+>>
+endobj
+8 0 obj
+<<
+/First 7 0 R
+/Count 1
+/Last 7 0 R
+>>
+endobj
+9 0 obj
+<<
+/Type /Annot
+/Subtype /Link
+/Rect [ 70 695 160 735 ]
+/Border [ 0 0 0 ]
+/A <<
+/S /URI
+/Type /Action
+/URI (https\072\057\057example\056com\057)
+>>
+/P 4 0 R
+>>
+endobj
+10 0 obj
+<<
+/Type /Annot
+/Subtype /Widget
+/FT /Tx
+/T (name)
+/V (B1)
+/Rect [ 70 600 200 630 ]
+/P 4 0 R
+/AP <<
+/N 11 0 R
+>>
+>>
+endobj
+11 0 obj
+<<
+/Type /XObject
+/Subtype /Form
+/BBox [ 0.0 0.0 130 30 ]
+/Length 85
+/Resources <<
+/Font <<
+/F1 <<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+>>
+>>
+>>
+stream
+q
+/Tx BMC 
+q
+0 0 130.0 30.0 re
+W
+n
+BT
+/F1 12.0 Tf 0 g
+2 10.692 Td
+(B1) Tj
+ET
+Q
+EMC
+Q
+
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000340 00000 n 
+0000000546 00000 n 
+0000000629 00000 n 
+0000000677 00000 n 
+0000000751 00000 n 
+0000000806 00000 n 
+0000000981 00000 n 
+0000001113 00000 n 
+trailer
+<<
+/Size 12
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1392
+%%EOF
