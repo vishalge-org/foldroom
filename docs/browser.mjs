@@ -1,3 +1,4 @@
+import {drafts} from "./browser-drafts.mjs";
 import * as pdfjs from "./vendor/pdf.mjs";
 import {splitGroups, zipParts} from "./page-tools.mjs";
 import {editableRuns, geometry, correctionParts, applyCorrections} from "./text-edit.mjs";
@@ -10,6 +11,7 @@ let selectedWord, wordTargets=[];
 let workingDirty=false, reviewIndex=0, reviewBytes, splitOutputs, zipUrl, imageDrag, suppressImageClick=false;
 const displayCount=()=>review?.numPages ?? pages.length;
 const saveOptions={updateFieldAppearances:false};
+let artifact, history=[], future=[], recovery=Promise.resolve();
 let pending = false, renderId = 0, renderTask, activeViewport;
 const worker = pdfjs.PDFWorker.create({});
 const sourceOptions = bytes => ({worker, data: bytes.slice(), isEvalSupported:false, useWasm:false, disableFontFace:false});
@@ -28,6 +30,8 @@ const labels = () => {
   el("jump").max = count;
   el("jump").value = count ? index+1 : "";
   el("jump").disabled = pending;
+  el("undo").disabled=pending||!history.length||!!review;
+  el("redo").disabled=pending||!future.length||!!review;
   el("mode").textContent = review ? "Edited preview" : "Working view";
   el("review").hidden = !review;
   el("preview").hidden = !!review;
@@ -172,6 +176,7 @@ function clearDraft() {
   paintWords();
 }
 function clearReview() {
+  artifact=undefined;
   if(review)index=reviewIndex;
   if(zipUrl)URL.revokeObjectURL(zipUrl);
   zipUrl=undefined;
@@ -314,13 +319,56 @@ async function loadWorking(bytes,name,dirty=false){
   status(dirty?"Working on the reviewed copy. Your original files stay unchanged.":"Original file stays unchanged. Edits may invalidate digital signatures.");
   await draw();
 }
-const open=run(loadWorking);
+const open=run(async(bytes,name)=>{await loadWorking(bytes,name);history=[];future=[];});
+function recoveryButtons(record){el("restoreDraft").disabled=el("clearDraft").disabled=!record;}
+function scheduleRecovery(fn){recovery=recovery.then(fn).catch(()=>status("Browser recovery storage is unavailable."));return recovery;}
+function snapshot(){return source?{bytes:source,name:filename,page:index,dirty:workingDirty}:null;}
+function keepRecovery(){
+  if(!el("autosave").checked || !workingDirty)return;
+  const record=snapshot();
+  if(record)scheduleRecovery(async()=>{await drafts.write(record);recoveryButtons(record);});
+}
+try{el("autosave").checked=localStorage.getItem("foldroom-browser-autosave")==="true";}catch{}
+scheduleRecovery(async()=>recoveryButtons(await drafts.read()));
+el("autosave").onchange=()=>{
+  try{localStorage.setItem("foldroom-browser-autosave",String(el("autosave").checked));}catch{}
+  if(el("autosave").checked)keepRecovery();else el("clearDraft").click();
+};
+el("clearDraft").onclick=()=>scheduleRecovery(async()=>{await drafts.clear();recoveryButtons(null);status("Recovery copy deleted.");});
+el("restoreDraft").onclick=run(async()=>{
+  const copy=await drafts.read(); if(!copy)return;
+  await loadWorking(copy.bytes,copy.name,true);history=[];future=[];
+  index=fit(copy.page,0,pages.length-1);await draw();status("Recovered the last applied working copy.");
+});
+function travel(from,to){return run(async()=>{
+  const copy=from.at(-1);if(!copy)return;
+  const previous=snapshot();
+  await loadWorking(copy.bytes,copy.name,copy.dirty);
+  from.pop();if(previous)to.push(previous);
+  index=fit(copy.page,0,pages.length-1);await draw();keepRecovery();
+});}
+el("undo").onclick=()=>travel(history,future)();el("redo").onclick=()=>travel(future,history)();
 el("file").onchange = async () => {
   const file = el("file").files[0];
   el("file").value = "";
   if (!file) return;
   if (file.size > maximum) return status("Choose a PDF up to 50 MiB.");
-  try { await open(new Uint8Array(await file.arrayBuffer()), file.name); }
+  try {
+    if(file.name.toLowerCase().endsWith(".zip")){
+      const {archiveEntries}=await import("./office.mjs");
+      const entries=archiveEntries(new Uint8Array(await file.arrayBuffer()));
+      const names=[...entries.keys()].filter(name=>name.toLowerCase().endsWith(".pdf"));
+      if(!names.length)throw Error("No PDF entries in this ZIP.");
+      const list=el("archiveList");
+      list.replaceChildren(...names.map(name=>new Option(name,name)));
+      el("archiveEntry").hidden=false;
+      list.onchange=async()=>{try{const name=list.value;await open(await entries.get(name)(),name.split(/[\\/]/).at(-1));}catch(error){status(error.message);}};
+      await list.onchange();
+    }else{
+      el("archiveEntry").hidden=true;el("archiveList").onchange=null;
+      await open(new Uint8Array(await file.arrayBuffer()),file.name);
+    }
+  }
   catch(error) { status(error.message); }
 };
 el("sample").onclick = async () => {
@@ -519,23 +567,25 @@ async function editedBytes() {
 }
 function downloadName() {
   const value=el("outname").value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,"-").replace(/\.+$/,"");
-  return value ? (value.toLowerCase().endsWith(".pdf") ? value : value+".pdf") : safeName(filename);
+  const ext=artifact?.extension||".pdf";
+  return (value||safeName(filename||"converted")).replace(/\.(pdf|docx)$/i,"")+ext;
 }
 el("outname").oninput=()=>{if(review)el("save").download=downloadName();};
 function reviewedFile(bytes,name) {
   if (download) URL.revokeObjectURL(download);
   reviewBytes=bytes;
   if(name)el("outname").value=name;
-  download=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+  download=URL.createObjectURL(artifact?.blob||new Blob([bytes],{type:"application/pdf"}));
   el("save").href=download;
   el("save").download=downloadName();
+  el("save").textContent=artifact?"Save Word copy":"Save PDF copy";
 }
 function showDetails(details){
   el("reviewChanges").replaceChildren(...details.map(text=>{
     const item=document.createElement("li");item.textContent=text;return item;
   }));
 }
-async function openToolPreview(data,{title="Edited preview",details=[],filename,startPage=index,parts}={}){
+async function openToolPreview(data,{title="Edited preview",details=[],filename,startPage=index,parts,exportFile}={}){
   if(draft)throw Error("Place or cancel the current addition before previewing.");
   if(review)throw Error("Return to editing before opening a new preview.");
   const task=pdfjs.getDocument(sourceOptions(data));
@@ -547,9 +597,10 @@ async function openToolPreview(data,{title="Edited preview",details=[],filename,
   index=fit(startPage,0,review.numPages-1);
   try{await draw();}
   catch(error){await clearReview();await draw();throw error;}
+  artifact=exportFile;
   reviewedFile(data,filename);
   showDetails(details);
-  el("continueEditing").hidden=false;
+  el("continueEditing").hidden=!!artifact;
   if(parts){
     splitOutputs=parts;
     el("splitPart").replaceChildren(...parts.map(({filename},i)=>{
@@ -582,7 +633,10 @@ async function openPreview() {
 const baseStem=()=>safeName(filename).replace(/-edited\.pdf$/i,"");
 el("continueEditing").onclick=run(async()=>{
   if(!reviewBytes)return;
-  await loadWorking(reviewBytes,downloadName(),true);
+  const name=downloadName(), bytes=reviewBytes, previous=snapshot();
+  await loadWorking(bytes,name,true);
+  if(previous){history.push(previous);if(history.length>5)history.shift();}
+  future=[];keepRecovery();
 });
 el("splitPart").onchange=run(async()=>{
   const part=splitOutputs?.[Number(el("splitPart").value)];
@@ -643,6 +697,7 @@ el("preview").onclick = run(openPreview);
 el("back").onclick = run(async () => {
   await clearReview();
   await draw();
+  if(!base){el("paper").hidden=true;el("empty").hidden=false;}
   status("Back in the working view.");
 });
 labels();

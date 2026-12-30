@@ -1,3 +1,4 @@
+import {installAdvanced} from "./advanced.mjs";
 import {OPS} from "./vendor/pdf.mjs";
 import {reflowPage,extractReflowText,compressPdf} from "./browser-layout.mjs";
 const {PDFDocument}=globalThis.PDFLib;
@@ -39,9 +40,11 @@ function install(api) {
     }finally{await task.destroy();}
   }
 
+  installAdvanced(api,root);
   const flow=section("Spacing & paragraph reflow","Rebuild the selected text-only page. Changes to spacing can carry text onto a new page. Review layout before saving.");
   const text=control(flow,"Paragraph text",{name:"textarea"});
   text.rows=6;
+  text.id="reflowText";
   const settings=element("div");settings.className="pair extra-settings";flow.append(settings);
   const size=control(settings,"Font size (pt)",{value:12,min:8,max:36,step:1});
   const margin=control(settings,"Margin (pt)",{value:45,min:18,max:144,step:1});

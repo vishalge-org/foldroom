@@ -101,8 +101,8 @@ try {
   await click("back");await ready();
   await pick("file","./samples/typo.pdf");await opened("typo.pdf");
   await click("loadParagraph");
-  await until(()=>evaluate("document.querySelector('#extra-tools textarea').value.includes('Pyhton')"));
-  await evaluate(`(()=>{const t=document.querySelector('#extra-tools textarea');t.value="Foldroom browser paragraph formatting on a selectable PDF. ".repeat(300);})()`);
+  await until(()=>evaluate("document.querySelector('#reflowText').value.includes('Pyhton')"));
+  await evaluate(`(()=>{const t=document.querySelector('#reflowText');t.value="Foldroom browser paragraph formatting on a selectable PDF. ".repeat(300);})()`);
   await click("runReflow");await review();
   const flow=await pdfInfo();
   assert.ok(flow.count>1 && flow.strings[0].includes("Foldroom browser paragraph"));
