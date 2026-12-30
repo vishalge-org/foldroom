@@ -50,6 +50,13 @@ class WebEditorTests(unittest.TestCase):
         self.assertLessEqual(bottom, (box["y"] + box["h"]) * before.height + 2)
         self.assertEqual(SAMPLE.read_bytes(), source)
 
+    def test_identical_replacement_is_not_exported(self):
+        with self.assertRaises(HTTPError) as error:
+            self.post("Pyhton")
+        self.assertEqual(error.exception.code, 400)
+        with error.exception as response:
+            self.assertIn("different word", json.load(response)["error"])
+
     def test_wider_word_cannot_be_saved(self):
         with self.assertRaises(HTTPError) as error:
             self.post("Programming")
@@ -95,7 +102,7 @@ class WebEditorTests(unittest.TestCase):
 
     def test_only_editor_routes_are_served(self):
         with urlopen(self.url + "/", timeout=10) as response:
-            self.assertIn(b"Preview correction", response.read())
+            self.assertIn(b"Apply &amp; preview", response.read())
         with self.assertRaises(HTTPError) as error:
             urlopen(self.url + "/samples/typo.pdf", timeout=10)
         self.assertEqual(error.exception.code, 404)

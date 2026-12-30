@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {splitGroups, zipParts} from "./docs/page-tools.mjs";
+assert.deepEqual(splitGroups("1-3; 4, 6",6),[[0,1,2],[3,5]]);
+assert.deepEqual(splitGroups("",3,true),[[0],[1],[2]]);
+for(const value of ["", "1;", "3-1", "7", "0"])assert.throws(()=>splitGroups(value,6));
+assert.throws(()=>splitGroups("1-2000; 1",2000));
+const zip=zipParts([{filename:"Part 001.pdf",bytes:new Uint8Array([1,2,3])}]);
+const bytes=new Uint8Array(await zip.arrayBuffer()), view=new DataView(bytes.buffer);
+assert.equal(view.getUint32(0,true),0x04034b50);
+assert.equal(view.getUint32(14,true),0x55bc801d);
+assert.equal(view.getUint32(18,true),3);
+assert.equal(new TextDecoder().decode(bytes.subarray(30,42)),"Part 001.pdf");
+const footer=bytes.length-22;
+assert.equal(view.getUint32(footer,true),0x06054b50);
+assert.equal(view.getUint16(footer+10,true),1);
+assert.equal(view.getUint32(view.getUint32(footer+16,true),true),0x02014b50);
+console.log("Passed: split ranges, one file per page, bad input handling, ZIP structure and CRC.");

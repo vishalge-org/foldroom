@@ -132,6 +132,18 @@ try {
   await until(()=>evaluate("document.querySelector('#items').children.length===1 && !document.querySelector('#preview').disabled"));
   await choose("image","./samples/placement.png");
   await until(()=>evaluate("!document.querySelector('#editor').hidden && !document.querySelector('#preview').disabled"));
+  const art=await evaluate(`(()=>{const b=document.querySelector(".image-mark");b.scrollIntoView({block:"center"});return +document.querySelector("#left").value;})()`);
+  async function drag(selector,dx,dy){
+    const point=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:"center"});const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    await command("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
+    await command("Input.dispatchMouseEvent",{type:"mouseMoved",x:point.x+dx,y:point.y+dy,button:"left",buttons:1});
+    await command("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x+dx,y:point.y+dy,button:"left",clickCount:1});
+  }
+  await drag(".image-mark",22,20);
+  assert.ok(await evaluate("+document.querySelector('#left').value")>art);
+  const previousWidth=await evaluate("+document.querySelector('#size').value");
+  await drag(".resize-handle",26,10);
+  assert.ok(await evaluate("+document.querySelector('#size').value")>previousWidth);
   await set("top","45");
   await click("place");
   await until(()=>evaluate("document.querySelector('#items').children.length===2 && !document.querySelector('#preview').disabled"));

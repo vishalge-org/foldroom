@@ -99,4 +99,4 @@ More documentation: [AI maintainer handoff](README-AI.md) and [interview guide](
 
 ## Open in your browser
 
-[Launch Foldroom online](https://vishalge-org.github.io/foldroom/). Open a PDF, correct supported words, organize its pages, or add text and images, then preview and download the edited copy. The website processes documents in the browser without sending them to a server. See [the browser edition guide](README-BROWSER.md) for supported features and the offline-edit test. The Windows desktop edition still provides the advanced tools described above.
+[Launch Foldroom online](https://vishalge-org.github.io/foldroom/). Open a PDF, correct supported words, merge or split pages, drag in images, reflow plain text, run English OCR, or compress the document, then preview and download the edited copy. The website processes documents in the browser without sending them to a server. See [the browser edition guide](README-BROWSER.md) for supported features and the offline-edit test. The Windows desktop edition still provides the advanced tools described above.

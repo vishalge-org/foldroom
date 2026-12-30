@@ -1,0 +1,9 @@
+.wide{display:flex;margin-top:8px}
+#splitPanel{margin-top:10px;font-size:13px}
+#splitPanel summary{cursor:pointer}
+#splitPanel select,#splitPart{display:block;width:100%;margin-top:4px;padding:6px;color:var(--fg);background:#303544;border:1px solid var(--line);border-radius:6px}
+#continueEditing{margin-bottom:8px}
+.image-mark{pointer-events:auto;touch-action:none;cursor:move}
+.image-mark img{pointer-events:none}
+.image-mark .resize-handle{position:absolute;right:-7px;bottom:-7px;width:17px;height:17px;border:2px solid white;background:#7656b8;border-radius:4px;padding:0;cursor:nwse-resize;touch-action:none}
+#marks{z-index:2}#words{z-index:1}

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Foldroom | Edit PDFs in your browser</title><link rel="stylesheet" href="./browser.css">
-<script defer src="./vendor/pdf-lib.min.js"></script><script type="module" src="./browser.mjs"></script></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Foldroom | Edit PDFs in your browser</title><link rel="stylesheet" href="./browser.css"><link rel="stylesheet" href="./page-tools.css"><link rel="stylesheet" href="./extras.css">
+<script defer src="./vendor/pdf-lib.min.js"></script><script type="module" src="./browser.mjs"></script><script type="module" src="./extras.mjs"></script></head>
 <body>
 <header><a class="brand" href="./"><span aria-hidden="true">◩</span> Foldroom</a><span class="private"><i></i> On this device</span><label class="open">Open PDF<input id="file" type="file" accept="application/pdf,.pdf"></label></header>
 <main>
@@ -11,14 +11,18 @@
 <div class="paper-area"><div id="empty"><h2>Your PDF stays with you.</h2><p>Choose a PDF to organize its pages or add text and images. Preview the edited copy before you save.</p><button id="sample">Try the sample</button></div><div id="paper" hidden><canvas id="canvas" aria-label="Rendered PDF page"></canvas><div id="marks"></div><div id="words" aria-label="Editable words"></div></div></div>
 <footer><button id="prev" type="button" aria-label="Previous page">←</button><span id="pageLabel">No PDF open</span><label id="jumpLabel" hidden>Jump to <input id="jump" aria-label="Jump to page number" type="number" min="1" step="1"></label><button id="next" type="button" aria-label="Next page">→</button></footer></section>
 <aside class="inspector"><h2>Inspector</h2><div id="tools">
-<section><h3>Organize page</h3><div class="pair"><button id="earlier">Move earlier</button><button id="later">Move later</button><button id="rotate">Rotate 90°</button><button id="remove">Delete page</button></div></section>
+<section><h3>Organize page</h3><div class="pair"><button id="earlier">Move earlier</button><button id="later">Move later</button><button id="rotate">Rotate 90°</button><button id="remove">Delete page</button></div>
+<label class="picker wide">Merge PDFs<input id="mergeFiles" type="file" accept="application/pdf,.pdf" multiple></label>
+<details id="splitPanel"><summary>Split PDF</summary><label>Output groups<select id="splitMode"><option value="ranges">Page ranges</option><option value="each">One file per page</option></select></label><label id="splitRangeLabel">Ranges (e.g. 1-3; 4, 6)<input id="splitRanges" type="text"></label><button id="split">Preview split</button></details></section>
 <section><h3>Correct existing text</h3><p id="wordHint">Open a PDF to find editable words.</p><form id="wordForm" hidden><label>Replacement word<input id="replacementWord" type="text" pattern="[A-Za-z]{1,80}" maxlength="80" required></label><div class="pair"><button type="submit" id="correctWord">Apply &amp; preview</button><button type="button" id="cancelWord">Cancel</button></div></form></section>
 <section><h3>Add to page</h3><div class="pair"><button id="textTool">Add text</button><label class="picker">Add image<input id="image" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label></div>
 <div id="editor" hidden><label id="textLabel">Text<input id="text" type="text" maxlength="180"></label><div class="pair"><label>Left (%)<input id="left" type="number" min="0" max="100" step="0.1"></label><label>Top (%)<input id="top" type="number" min="0" max="100" step="0.1"></label></div><label><span id="sizeLabel"></span><input id="size" type="number" step="0.1"></label><div class="pair"><button id="place">Place</button><button id="cancel">Cancel</button></div></div>
 <ul id="items" aria-label="Page additions"></ul></section>
+<div id="extra-tools"></div>
 </div><p id="status" role="status"></p>
 <button id="preview" class="primary">Preview edits</button>
-<div id="review" hidden><h3>Changes in this copy</h3><ul id="reviewChanges"></ul><label>Save copy as<input id="outname" type="text" maxlength="180" autocomplete="off"></label><a id="save" class="primary">Save PDF copy</a><button id="back">Back to editing</button></div>
+<div id="review" hidden><h3>Changes in this copy</h3><ul id="reviewChanges"></ul><label id="splitPartLabel" hidden>Split output<select id="splitPart"></select></label><label>Save copy as<input id="outname" type="text" maxlength="180" autocomplete="off"></label><a id="save" class="primary">Save PDF copy</a><a id="saveZip" class="primary" hidden>Download all as ZIP</a><button id="continueEditing" hidden>Continue editing this copy</button><button id="back">Back to editing</button></div>
 <a class="desktop" href="https://github.com/vishalge-org/foldroom/releases/latest/download/Foldroom.zip">Desktop edition and advanced tools</a>
 </aside></main></body></html>
+
 

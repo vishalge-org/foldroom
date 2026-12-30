@@ -65,10 +65,12 @@ try {
   assert.equal(await evaluate("document.activeElement.id"),"replacement");
   await command("Input.insertText",{text:"Python"});
   await evaluate("document.querySelector('#preview').click()");
+  await until(()=>evaluate("document.querySelector('#reviewChanges').textContent.includes('Pyhton to Python')"));
+  await evaluate("document.querySelector('#outname').value='Verified desktop copy';document.querySelector('#outname').dispatchEvent(new Event('input'));");
   const href=await until(()=>evaluate("!document.querySelector('#save').hidden && document.querySelector('#save').href"));
   await command("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:downloads});
   await evaluate("document.querySelector('#save').click()");
-  const saved=await until(()=>readFile(path.join(downloads,"page-selection-corrected.pdf")));
+  const saved=await until(()=>readFile(path.join(downloads,"Verified desktop copy.pdf")));
   const bytes=await evaluate("fetch("+JSON.stringify(href)+").then(r=>r.arrayBuffer()).then(b=>Array.from(new Uint8Array(b)))");
   assert.deepEqual(saved,Buffer.from(bytes));
   await evaluate("document.querySelector('#back').click()");

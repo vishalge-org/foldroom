@@ -54,6 +54,9 @@ function showResult(result){
   $("targets").hidden=$("placement").hidden=true;
   $("view").textContent=archive?"Split preview":"Preview · Page "+pending.page;
   $("review").hidden=$("save").hidden=$("back").hidden=false;
+  $("reviewChanges").replaceChildren(...(result.changes||[]).map(change=>{
+    const item=document.createElement("li");item.textContent=change;return item;
+  }));
   $("apply").hidden=archive||!!result.docx;
   $("redactBox").hidden=true;
   $("previewPicker").hidden=archive||!(result.pageCount>1);
@@ -62,7 +65,7 @@ function showResult(result){
   saveURL=URL.createObjectURL(pending.blob);
   $("save").href=saveURL;$("save").download=namedCopy();$("save").textContent=archive?"Save split ZIP":result.docx?"Save Word document":"Save PDF copy";
   const messages=result.groups?result.groups.map((g,i)=>"Part "+(i+1)+" · pages "+g.join(", ")): [];
-  status([...messages,...(result.warnings||[])].join("\n") || "Preview ready.");
+  status([...messages,...(result.warnings||[])].join("\n") || "This is the file you will download. The original stays unchanged.");
   $("save").focus();
 }
 async function preview(action){

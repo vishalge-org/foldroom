@@ -83,6 +83,8 @@ def document_request(path, params, editing):
     old, new = params.get("old"), params.get("new")
     if not all(isinstance(s, str) and re.fullmatch("[A-Za-z]{1,80}", s) for s in (old, new)):
         raise PdfProblem("Enter one word using English letters.")
+    if old == new:
+        raise PdfProblem("Enter a different word before saving a correction.")
     matches = find_matches(page, old)
     occurrence = params.get("occurrence", 0)
     if type(occurrence) is not int or not 0 <= occurrence < len(matches):
@@ -92,7 +94,8 @@ def document_request(path, params, editing):
         choices = [PageChoice(path, i) for i in range(1, total + 1)]
         warnings = write_pdf(choices, output, edit_pages=lambda w: apply_word(w, number, matches[occurrence], old, new))
         data = output.read_bytes()
-    return dict(**render(data, number=number), pdf=encode(data), warnings=warnings, pageCount=total)
+    return dict(**render(data, number=number), pdf=encode(data), warnings=warnings, pageCount=total, number=number,
+                changes=[f"Page {number}: {old} to {new}"])
 
 
 class Handler(BaseHTTPRequestHandler):
